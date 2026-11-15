@@ -425,8 +425,7 @@ fn get_spec_one(st: &mut St<'_>, dec: Option<ast::DecOne>) -> Vec<sml_hir::SpecI
       }
       get_name(dec.name())
         .zip(dec.path().and_then(|x| get_path(&x)))
-        .map(|(name, path)| vec![st.spec(sml_hir::Spec::DatatypeCopy(name, path), ptr)])
-        .unwrap_or_default()
+        .map_or_default(|(name, path)| vec![st.spec(sml_hir::Spec::DatatypeCopy(name, path), ptr)])
     }
     ast::DecOne::ExDec(dec) => {
       if !st.lang().dec.exception {

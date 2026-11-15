@@ -14,13 +14,9 @@ fn main() {
     let path = entry.path();
     let number = path.file_stem().unwrap().to_str().unwrap();
     let name = format_ident!("d{number}");
-    // NOTE: this has 5 parents (aka ..) in the path. we are depending on OUT_DIR being 5 levels
-    // deep from the repo root. at time of writing the out dir is always like this:
-    //
-    // target/debug/build/tests-XXXXXX/out
-    //
-    // this might be a fragile assumption (cough cough Hyrum's Law).
-    let include_path = format!("../../../../../docs/diagnostics/{number}.md");
+    // NOTE: we are depending on OUT_DIR being this many levels deep from the repo root. this is a
+    // fragile assumption (see Hyrum's Law).
+    let include_path = format!("../../../../../../docs/diagnostics/{number}.md");
     quote! {
       #[test]
       fn #name() {

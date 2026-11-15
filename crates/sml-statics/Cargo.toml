@@ -22,7 +22,6 @@ log.workspace = true
 paths.workspace = true
 pattern-match.workspace = true
 str-util.workspace = true
-uniq.workspace = true
 
 config.path = "../config"
 cov-mark.path = "../cov-mark"

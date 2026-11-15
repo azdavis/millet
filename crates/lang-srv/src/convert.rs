@@ -84,7 +84,7 @@ pub(crate) fn diagnostic(
     }))
     .collect();
   lsp_types::Diagnostic {
-    range: range.map(lsp_range).unwrap_or_default(),
+    range: range.map_or_default(lsp_range),
     severity: Some(match severity {
       diagnostic::Severity::Warning => lsp_types::DiagnosticSeverity::WARNING,
       diagnostic::Severity::Error => lsp_types::DiagnosticSeverity::ERROR,

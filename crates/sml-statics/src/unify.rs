@@ -40,7 +40,7 @@ fn unify_inner(
   }
   res.map_err(|err| {
     let events =
-      st.notes.as_mut().map(|notes| notes.get_events(&st.tys, vec![want, got])).unwrap_or_default();
+      st.notes.as_mut().map_or_default(|notes| notes.get_events(&st.tys, vec![want, got]));
     ErrorKind::Unify(err, want, got, Box::new(events))
   })
 }
