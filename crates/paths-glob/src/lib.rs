@@ -91,7 +91,7 @@ impl FileSystem for paths::RealFileSystem {
 
 /// A type with no values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Never(std::convert::Infallible);
+pub struct Never(!);
 
 impl From<Never> for std::io::Error {
   fn from(value: Never) -> Self {

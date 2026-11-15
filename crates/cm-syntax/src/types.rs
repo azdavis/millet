@@ -276,7 +276,7 @@ pub enum Class {
 }
 
 impl FromStr for Class {
-  type Err = std::convert::Infallible;
+  type Err = !;
 
   fn from_str(s: &str) -> Result<Self, Self::Err> {
     Ok(s.parse::<PathKind>().map_or_else(|_| Self::Other(s.to_owned()), Self::PathKind))
