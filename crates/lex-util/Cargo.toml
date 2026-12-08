@@ -13,4 +13,3 @@ test = false
 doctest = false
 
 [dependencies]
-cov-mark.path = "../cov-mark"
