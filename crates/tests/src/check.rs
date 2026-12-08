@@ -1,10 +1,10 @@
 //! Test infra.
 
 mod expect;
-mod input;
 mod reason;
 mod show;
 
+pub(crate) mod input;
 pub(crate) mod markdown;
 pub(crate) mod raw;
 

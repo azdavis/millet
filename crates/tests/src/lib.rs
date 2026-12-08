@@ -42,6 +42,7 @@ mod op;
 mod open;
 mod overload;
 mod pat;
+mod reanalyze;
 mod repo;
 mod rest_pat;
 mod rust;

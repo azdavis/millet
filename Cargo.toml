@@ -49,7 +49,6 @@ text-pos.git = "https://github.com/azdavis/language-util.git"
 text-size-util.git = "https://github.com/azdavis/language-util.git"
 token.git = "https://github.com/azdavis/language-util.git"
 topo-sort.git = "https://github.com/azdavis/language-util.git"
-uniq.git = "https://github.com/azdavis/language-util.git"
 write-rs-tokens.git = "https://github.com/azdavis/language-util.git"
 # sml-libs
 sml-libs.git = "https://github.com/azdavis/sml-libs.git"

@@ -72,6 +72,10 @@ impl Analysis {
   where
     F: Fn(&text_pos::PositionDb, text_size_util::TextRange) -> Option<R>,
   {
+    // every source file is checked again from scratch below, so nothing from the previous run is
+    // referred to any more. start from the std basis's syms and tys again, else each run adds its
+    // syms and tys on top of those of all the runs before it, and memory grows without bound.
+    self.syms_tys.clone_from(self.std_basis.syms_tys());
     let mut basis = self.std_basis.basis().clone();
     for path in &input.lang.val {
       // TODO do not ignore failed disallow
@@ -123,6 +127,14 @@ impl Analysis {
         (p, iter.collect())
       })
       .collect()
+  }
+
+  /// Returns the number of syms (generated types) currently stored.
+  ///
+  /// Analyzing the same input again must not change this.
+  #[must_use]
+  pub fn syms_len(&self) -> usize {
+    self.syms_tys.syms.iter_syms().count()
   }
 
   /// Update only the give path to have the new text, not recalculating diagnostics or anything in
