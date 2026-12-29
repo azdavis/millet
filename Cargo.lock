@@ -220,7 +220,6 @@ name = "cm-syntax"
 version = "0.15.3"
 dependencies = [
  "lex-util",
- "paths",
  "slash-var-path",
  "sml-file",
  "str-util",
@@ -762,9 +761,6 @@ dependencies = [
 [[package]]
 name = "lex-util"
 version = "0.15.3"
-dependencies = [
- "cov-mark",
-]
 
 [[package]]
 name = "libc"
@@ -895,9 +891,7 @@ dependencies = [
  "paths",
  "slash-var-path",
  "sml-file",
- "sml-fixity",
  "sml-namespace",
- "sml-syntax",
  "str-util",
  "text-pos",
  "text-size-util",
@@ -1357,7 +1351,6 @@ dependencies = [
 name = "sml-lex"
 version = "0.15.3"
 dependencies = [
- "cov-mark",
  "diagnostic",
  "lex-util",
  "sml-syntax",
