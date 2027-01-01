@@ -31,6 +31,7 @@ pub(crate) fn get_and_check_ty_escape(
 
 fn get(st: &mut St<'_>, cfg: Cfg, cx: &Cx, ars: &sml_hir::Arenas, exp: sml_hir::ExpIdx) -> Ty {
   let Some(exp) = exp else { return Ty::NONE };
+  st.record_scope(exp);
   // NOTE: do not early return, since we add to the Info at the bottom.
   let mut ty_scheme = None::<TyScheme>;
   let ret = match &ars.exp[exp] {
@@ -104,9 +105,13 @@ fn get(st: &mut St<'_>, cfg: Cfg, cx: &Cx, ars: &sml_hir::Arenas, exp: sml_hir::
     sml_hir::Exp::Let(dec, inner) => {
       let mut let_env = Env::default();
       dec::get(st, cfg, cx, ars, &mut let_env, dec);
+      let saved_scope = st.cur_scope();
+      st.push_scope(&let_env);
       let mut cx = cx.clone();
       cx.env.append(&mut let_env);
-      get(st, cfg, &cx, ars, *inner)
+      let ret = get(st, cfg, &cx, ars, *inner);
+      st.set_scope(saved_scope);
+      ret
     }
     // @def(8)
     sml_hir::Exp::App(func, argument) => {
@@ -388,9 +393,12 @@ fn get_matcher(
       let idx = arm.pat.map_or(idx, Into::into);
       st.insert_shadow(idx, name.clone(), old_vi.ty_scheme.clone(), new_vi.ty_scheme.clone());
     }
+    let saved_scope = st.cur_scope();
+    st.push_val_env(&ve);
     let mut cx = cx.clone();
     cx.env.val_env.append(&mut ve);
     let exp_ty = get(st, cfg.inner, &cx, ars, arm.exp);
+    st.set_scope(saved_scope);
     unify(st, arm.pat.map_or(idx, Into::into), param_ty, pat_ty);
     unify(st, arm.exp.map_or(idx, Into::into), res_ty, exp_ty);
     pats.push(pm_pat);

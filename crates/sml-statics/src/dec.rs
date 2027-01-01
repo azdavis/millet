@@ -28,13 +28,16 @@ pub(crate) fn get(
     _ => {}
   }
   // @def(23), @def(24)
+  let saved_scope = st.cur_scope();
   let mut cx = cx.clone();
   let mut one_env = Env::default();
   for &dec in decs {
     get_one(st, cfg, &cx, ars, &mut one_env, dec);
+    st.push_scope(&one_env);
     cx.env.append(&mut one_env.clone());
     env.append(&mut one_env);
   }
+  st.set_scope(saved_scope);
 }
 
 fn get_one(
@@ -45,6 +48,7 @@ fn get_one(
   env: &mut Env,
   dec: sml_hir::DecIdx,
 ) {
+  st.record_scope(dec);
   match &ars.dec[dec] {
     // @def(15)
     sml_hir::Dec::Val(ty_vars, val_binds, flavor) => {
@@ -94,6 +98,8 @@ fn get_one(
         }
       }
       // extend the cx with only the recursive ValEnv.
+      let saved_scope = st.cur_scope();
+      st.push_val_env(&rec_ve);
       cx.env.val_env.append(&mut rec_ve);
       // check each recursive expression with all of the recursive bindings in scope.
       for (val_bind, (pm_pat, want)) in val_binds[idx..].iter().zip(got_pats) {
@@ -109,6 +115,7 @@ fn get_one(
         unify(st, dec.into(), want, got);
         st.insert_bind(dec.into(), pm_pat, want);
       }
+      st.set_scope(saved_scope);
       let mut generalized = FxHashSet::<sml_hir::ExpIdx>::default();
       // generalize the entire merged ValEnv.
       for (name, val_info) in ve.iter_mut() {
@@ -222,9 +229,12 @@ fn get_one(
     sml_hir::Dec::Local(local_dec, in_dec) => {
       let mut local_env = Env::default();
       get(st, cfg, cx, ars, &mut local_env, local_dec);
+      let saved_scope = st.cur_scope();
+      st.push_scope(&local_env);
       let mut cx = cx.clone();
       cx.env.append(&mut local_env);
       get(st, cfg, &cx, ars, env, in_dec);
+      st.set_scope(saved_scope);
     }
     // @def(22)
     sml_hir::Dec::Open(paths) => {
@@ -352,6 +362,8 @@ pub(crate) fn get_dat_binds(
     datatypes.push(Datatype { started, fixed, out_ty, ty_scheme });
   }
   // bring all the datatypes into scope.
+  let saved_scope = st.cur_scope();
+  st.push_ty_env(&fake_ty_env);
   cx.env.ty_env.append(&mut fake_ty_env.clone());
   // now get the `withtype`s. this `ty_env` will be the ultimate one we return.
   let mut ty_env = TyEnv::default();
@@ -363,6 +375,7 @@ pub(crate) fn get_dat_binds(
     }
   }
   // bring all the types into scope.
+  st.push_ty_env(&ty_env);
   cx.env.ty_env.append(&mut ty_env.clone());
   // datatypes and types are now in scope. now get the datatype constructors.
   let mut big_val_env = ValEnv::default();
@@ -429,6 +442,7 @@ pub(crate) fn get_dat_binds(
       cx.fixed.remove(ty_var);
     }
   }
+  st.set_scope(saved_scope);
   (ty_env, big_val_env)
 }
 

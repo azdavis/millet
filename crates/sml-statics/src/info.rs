@@ -104,11 +104,78 @@ impl TyEntries {
   }
 }
 
+/// A scope identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ScopeId(la_arena::Idx<Scope>);
+
+#[derive(Debug, Clone)]
+pub(crate) struct Scope {
+  pub(crate) parent: Option<ScopeId>,
+  pub(crate) env: Env,
+}
+
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Scopes {
+  pub(crate) str_dec: IdxMap<sml_hir::StrDec, ScopeId>,
+  pub(crate) str_exp: IdxMap<sml_hir::StrExp, ScopeId>,
+  pub(crate) sig_exp: IdxMap<sml_hir::SigExp, ScopeId>,
+  pub(crate) spec: IdxMap<sml_hir::Spec, ScopeId>,
+  pub(crate) dec: IdxMap<sml_hir::Dec, ScopeId>,
+  pub(crate) exp: IdxMap<sml_hir::Exp, ScopeId>,
+  pub(crate) pat: IdxMap<sml_hir::Pat, ScopeId>,
+  pub(crate) ty: IdxMap<sml_hir::Ty, ScopeId>,
+}
+
+impl Scopes {
+  fn get(&self, idx: sml_hir::Idx) -> Option<ScopeId> {
+    match idx {
+      sml_hir::Idx::StrDec(idx) => self.str_dec.get(idx).copied(),
+      sml_hir::Idx::StrExp(idx) => self.str_exp.get(idx).copied(),
+      sml_hir::Idx::SigExp(idx) => self.sig_exp.get(idx).copied(),
+      sml_hir::Idx::Spec(idx) => self.spec.get(idx).copied(),
+      sml_hir::Idx::Dec(idx) => self.dec.get(idx).copied(),
+      sml_hir::Idx::Exp(idx) => self.exp.get(idx).copied(),
+      sml_hir::Idx::Pat(idx) => self.pat.get(idx).copied(),
+      sml_hir::Idx::Ty(idx) => self.ty.get(idx).copied(),
+    }
+  }
+
+  pub(crate) fn insert(&mut self, idx: sml_hir::Idx, scope: ScopeId) {
+    match idx {
+      sml_hir::Idx::StrDec(idx) => {
+        self.str_dec.insert(idx, scope);
+      }
+      sml_hir::Idx::StrExp(idx) => {
+        self.str_exp.insert(idx, scope);
+      }
+      sml_hir::Idx::SigExp(idx) => {
+        self.sig_exp.insert(idx, scope);
+      }
+      sml_hir::Idx::Spec(idx) => {
+        self.spec.insert(idx, scope);
+      }
+      sml_hir::Idx::Dec(idx) => {
+        self.dec.insert(idx, scope);
+      }
+      sml_hir::Idx::Exp(idx) => {
+        self.exp.insert(idx, scope);
+      }
+      sml_hir::Idx::Pat(idx) => {
+        self.pat.insert(idx, scope);
+      }
+      sml_hir::Idx::Ty(idx) => {
+        self.ty.insert(idx, scope);
+      }
+    }
+  }
+}
+
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Entries {
   pub(crate) defs: Defs,
   pub(crate) docs: Docs,
   pub(crate) tys: TyEntries,
+  pub(crate) scopes: Scopes,
 }
 
 /// Information about HIR indices.
@@ -116,12 +183,39 @@ pub(crate) struct Entries {
 pub struct Info {
   pub(crate) mode: Mode,
   pub(crate) entries: Entries,
+  pub(crate) scopes: la_arena::Arena<Scope>,
   pub(crate) bs: Bs,
 }
 
 impl Info {
   pub(crate) fn new(mode: Mode) -> Self {
-    Self { mode, entries: Entries::default(), bs: Bs::default() }
+    Self {
+      mode,
+      entries: Entries::default(),
+      scopes: la_arena::Arena::default(),
+      bs: Bs::default(),
+    }
+  }
+
+  pub(crate) fn alloc_scope(&mut self, parent: Option<ScopeId>, env: Env) -> ScopeId {
+    ScopeId(self.scopes.alloc(Scope { parent, env }))
+  }
+
+  /// Returns the scope for this index.
+  #[must_use]
+  pub fn get_scope(&self, idx: sml_hir::Idx) -> Option<ScopeId> {
+    self.entries.scopes.get(idx)
+  }
+
+  /// Returns an iterator over the environments in scope, from innermost to outermost.
+  pub fn scope_envs(&self, scope: ScopeId) -> impl Iterator<Item = &Env> {
+    let mut cur = Some(scope);
+    std::iter::from_fn(move || {
+      let id = cur?;
+      let scope = &self.scopes[id.0];
+      cur = scope.parent;
+      Some(&scope.env)
+    })
   }
 
   /// Returns the basis.

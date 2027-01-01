@@ -33,6 +33,12 @@ impl Env {
     Env { defs, ..Env::default() }
   }
 
+  /// Returns whether this env has no structures, types, or values.
+  #[must_use]
+  pub fn is_empty(&self) -> bool {
+    self.str_env.is_empty() && self.ty_env.is_empty() && self.val_env.is_empty()
+  }
+
   /// Appends other onto self, emptying other.
   pub fn append(&mut self, other: &mut Self) {
     self.str_env.append(&mut other.str_env);

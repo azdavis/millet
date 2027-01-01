@@ -60,12 +60,14 @@ fn get_str_dec(
     _ => {}
   }
   // @def(59), @def(60)
+  let saved_scope = st.cur_scope();
   let mut bs = bs.clone();
   match ac {
     StrDecAc::Env(ac) => {
       let mut one_env = Env::default();
       for &str_dec in str_decs {
         get_str_dec_one(st, &bs, ars, StrDecAc::Env(&mut one_env), str_dec);
+        st.push_scope(&one_env);
         bs.env.append(&mut one_env.clone());
         ac.append(&mut one_env);
       }
@@ -74,11 +76,13 @@ fn get_str_dec(
       for &str_dec in str_decs {
         let mut one_bs = Bs::default();
         get_str_dec_one(st, &bs, ars, StrDecAc::Bs(&mut one_bs), str_dec);
+        st.push_scope(&one_bs.env);
         bs.append(one_bs.clone());
         ac.append(one_bs);
       }
     }
   }
+  st.set_scope(saved_scope);
 }
 
 fn get_str_dec_one(
@@ -88,6 +92,7 @@ fn get_str_dec_one(
   mut ac: StrDecAc<'_>,
   str_dec: sml_hir::StrDecIdx,
 ) {
+  st.record_scope(str_dec);
   match &ars.str_dec[str_dec] {
     // @def(56)
     sml_hir::StrDec::Dec(dec) => {
@@ -153,11 +158,14 @@ fn get_str_dec_one(
         let param_sig = env_to_sig(&st.syms_tys.tys, param_env, marker);
         let mut bs_clone = bs.clone();
         bs_clone.env.str_env.insert(fun_bind.param_name.clone(), param_sig.env.clone());
+        let saved_scope = st.cur_scope();
+        st.push_str(&fun_bind.param_name, &param_sig.env);
         let mut body_env = Env::new(st.def(str_dec.into()));
         let marker = st.syms_tys.syms.mark();
         st.push_prefix(str_util::Name::new(format!("{}(...)", fun_bind.functor_name)));
         get_str_exp(st, &bs_clone, ars, &mut body_env, fun_bind.body);
         st.pop_prefix();
+        st.set_scope(saved_scope);
         let mut body_ty_names = TyNameSet::default();
         env_syms::get(&st.syms_tys.tys, &body_env, &mut |x| {
           if x.generated_after(marker) {
@@ -185,9 +193,12 @@ fn get_str_dec_one(
     sml_hir::StrDec::Local(local_dec, in_dec) => {
       let mut local_bs = Bs::default();
       get_str_dec(st, bs, ars, StrDecAc::Bs(&mut local_bs), local_dec);
+      let saved_scope = st.cur_scope();
+      st.push_scope(&local_bs.env);
       let mut bs = bs.clone();
       bs.append(local_bs);
       get_str_dec(st, &bs, ars, ac, in_dec);
+      st.set_scope(saved_scope);
     }
   }
 }
@@ -200,6 +211,7 @@ fn get_str_exp(
   str_exp: sml_hir::StrExpIdx,
 ) {
   let Some(str_exp) = str_exp else { return };
+  st.record_scope(str_exp);
   match &ars.str_exp[str_exp] {
     // @def(50)
     sml_hir::StrExp::Struct(str_dec) => get_str_dec(st, bs, ars, StrDecAc::Env(ac), str_dec),
@@ -321,9 +333,12 @@ fn get_str_exp(
     sml_hir::StrExp::Let(str_dec, str_exp) => {
       let mut let_env = Env::default();
       get_str_dec(st, bs, ars, StrDecAc::Env(&mut let_env), str_dec);
+      let saved_scope = st.cur_scope();
+      st.push_scope(&let_env);
       let mut bs = bs.clone();
       bs.env.append(&mut let_env);
       get_str_exp(st, &bs, ars, ac, *str_exp);
+      st.set_scope(saved_scope);
     }
   }
 }
@@ -358,6 +373,7 @@ fn get_sig_exp(
   sig_exp: sml_hir::SigExpIdx,
 ) -> Option<overload::Basic> {
   let sig_exp = sig_exp?;
+  st.record_scope(sig_exp);
   match &ars.sig_exp[sig_exp] {
     // @def(62)
     sml_hir::SigExp::Spec(spec) => {
@@ -452,13 +468,16 @@ fn get_spec(
     _ => {}
   }
   // @def(76), @def(77)
+  let saved_scope = st.cur_scope();
   let mut bs = bs.clone();
   let mut one_env = Env::default();
   for &seq_spec in specs {
     get_spec_one(st, &bs, ars, &mut one_env, seq_spec);
+    st.push_scope(&one_env);
     bs.env.append(&mut one_env.clone());
     append_no_dupe(st, seq_spec.into(), ac, &mut one_env);
   }
+  st.set_scope(saved_scope);
 }
 
 fn get_spec_one(
@@ -468,6 +487,7 @@ fn get_spec_one(
   ac: &mut Env,
   spec: sml_hir::SpecIdx,
 ) {
+  st.record_scope(spec);
   match &ars.spec[spec] {
     // @def(68)
     sml_hir::Spec::Val(ty_vars, val_descs) => {

@@ -22,6 +22,7 @@ pub(crate) fn get(
   ty: sml_hir::TyIdx,
 ) -> Ty {
   let Some(ty) = ty else { return Ty::NONE };
+  st.record_scope(ty);
   // NOTE: do not early return, since we add to the Info at the bottom.
   let mut ty_scheme = None::<TyScheme>;
   let ret = match &ars.ty[ty] {

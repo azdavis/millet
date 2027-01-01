@@ -2,9 +2,11 @@
 
 use crate::compatible;
 use crate::error::{Error, ErrorKind};
-use crate::info::Info;
+use crate::info::{Info, ScopeId};
 use crate::pat_match::{self, Pat};
 use fast_hash::FxHashSet;
+use sml_statics_types::env::{Env, StrEnv};
+use sml_statics_types::info::{TyEnv, ValEnv};
 use sml_statics_types::ty::{Ty, TyScheme};
 use sml_statics_types::{def, item::Item, mode::Mode};
 
@@ -13,6 +15,7 @@ use sml_statics_types::{def, item::Item, mode::Mode};
 pub(crate) struct St<'a> {
   pub(crate) info: Info,
   pub(crate) syms_tys: &'a mut sml_statics_types::St,
+  cur_scope: Option<ScopeId>,
   errors: Vec<Error>,
   matches: Vec<Match>,
   eta_reduce: sml_hir::la_arena::ArenaMap<sml_hir::la_arena::Idx<sml_hir::Exp>, str_util::Name>,
@@ -29,9 +32,15 @@ pub(crate) struct St<'a> {
 
 impl<'a> St<'a> {
   pub(crate) fn new(mode: Mode, syms_tys: &'a mut sml_statics_types::St) -> St<'a> {
+    let mut info = Info::new(mode);
+    let cur_scope = match mode {
+      Mode::Regular(_) => Some(info.alloc_scope(None, Env::default())),
+      Mode::BuiltinLib(_) | Mode::PathOrder | Mode::Dynamics => None,
+    };
     Self {
-      info: Info::new(mode),
+      info,
       syms_tys,
+      cur_scope,
       errors: Vec::new(),
       matches: Vec::new(),
       eta_reduce: sml_hir::la_arena::ArenaMap::default(),
@@ -42,6 +51,53 @@ impl<'a> St<'a> {
       exp_id_statuses: sml_statics_types::info::IdStatusMap::default(),
       pat_id_statuses: sml_statics_types::info::IdStatusMap::default(),
     }
+  }
+
+  pub(crate) fn cur_scope(&self) -> Option<ScopeId> {
+    self.cur_scope
+  }
+
+  pub(crate) fn set_scope(&mut self, scope: Option<ScopeId>) {
+    self.cur_scope = scope;
+  }
+
+  pub(crate) fn push_scope(&mut self, env: &Env) {
+    let Some(parent) = self.cur_scope else { return };
+    if env.is_empty() {
+      return;
+    }
+    self.cur_scope = Some(self.info.alloc_scope(Some(parent), env.clone()));
+  }
+
+  pub(crate) fn push_val_env(&mut self, val_env: &ValEnv) {
+    if self.cur_scope.is_none() || val_env.is_empty() {
+      return;
+    }
+    self.push_scope(&Env { val_env: val_env.clone(), ..Env::default() });
+  }
+
+  pub(crate) fn push_ty_env(&mut self, ty_env: &TyEnv) {
+    if self.cur_scope.is_none() || ty_env.is_empty() {
+      return;
+    }
+    self.push_scope(&Env { ty_env: ty_env.clone(), ..Env::default() });
+  }
+
+  pub(crate) fn push_str(&mut self, name: &str_util::Name, env: &Env) {
+    if self.cur_scope.is_none() {
+      return;
+    }
+    let mut str_env = StrEnv::default();
+    str_env.insert(name.clone(), env.clone());
+    self.push_scope(&Env { str_env, ..Env::default() });
+  }
+
+  pub(crate) fn record_scope<I>(&mut self, idx: I)
+  where
+    I: Into<sml_hir::Idx>,
+  {
+    let Some(scope) = self.cur_scope else { return };
+    self.info.entries.scopes.insert(idx.into(), scope);
   }
 
   pub(crate) fn def_opt(&self, idx: sml_hir::Idx) -> Option<def::Def> {
