@@ -343,39 +343,92 @@ impl Analysis {
       SyntaxKind::Name | SyntaxKind::Dot => {}
       _ => return None,
     }
-    let mut envs = vec![&ft.file.scope.env, &ft.file.info.basis().env];
     let grandparent = ft.token.parent()?.parent()?;
     let path = sml_syntax::ast::Path::cast(grandparent)?;
-    envs.retain_mut(|env| match get_env(env, &path) {
-      Some(e) => {
-        *env = e;
-        true
+    let kind = completion_kind(&path);
+    let mut prefix = Vec::<sml_syntax::kind::SyntaxToken>::new();
+    for part in path.name_star_eq_dots() {
+      let Some(name_tok) = part.name_star_eq() else { break };
+      if name_tok.token == ft.token {
+        break;
       }
-      None => false,
-    });
+      let Some(dot) = part.dot() else { break };
+      prefix.push(name_tok.token);
+      if dot == ft.token {
+        break;
+      }
+    }
+    let envs: Vec<&Env> = match ft.get_scope() {
+      Some(scope) => {
+        ft.file.info.scope_envs(scope).chain(std::iter::once(&ft.file.scope.env)).collect()
+      }
+      None => vec![&ft.file.info.basis().env, &ft.file.scope.env],
+    };
     let mut ret = Vec::<CompletionItem>::new();
-    for env in envs {
-      self.env_completions(env, &mut ret);
+    let mut seen = SeenNames::default();
+    if let Some((first, rest)) = prefix.split_first() {
+      let mut env = envs.into_iter().find_map(|env| env.str_env.get(first.text()))?;
+      for name in rest {
+        env = env.str_env.get(name.text())?;
+      }
+      self.env_completions(env, kind, &mut seen, &mut ret);
+    } else {
+      for env in envs {
+        self.env_completions(env, kind, &mut seen, &mut ret);
+      }
     }
     Some(ret)
   }
 
-  fn env_completions(&self, env: &Env, ac: &mut Vec<CompletionItem>) {
-    ac.extend(env.str_env.iter().map(|(name, env)| CompletionItem {
-      label: name.as_str().to_owned(),
-      kind: sml_namespace::SymbolKind::Structure,
-      detail: None,
-      documentation: self.get_defs_doc(&env.defs),
-    }));
-    ac.extend(env.val_env.iter().map(|(name, val_info)| {
-      let ty_scheme = val_info.ty_scheme.display(&self.syms_tys, config::DiagnosticLines::Many);
-      CompletionItem {
-        label: name.as_str().to_owned(),
-        kind: sml_symbol_kind::get(&self.syms_tys.tys, val_info),
-        detail: Some(ty_scheme.to_string()),
-        documentation: self.get_defs_doc(&val_info.defs),
+  fn env_completions<'a>(
+    &self,
+    env: &'a Env,
+    kind: CompletionKind,
+    seen: &mut SeenNames<'a>,
+    ac: &mut Vec<CompletionItem>,
+  ) {
+    for (name, env) in env.str_env.iter() {
+      if name.as_str().starts_with('\'') || !seen.str.insert(name) {
+        continue;
       }
-    }));
+      ac.push(CompletionItem {
+        label: name.as_str().to_owned(),
+        kind: sml_namespace::SymbolKind::Structure,
+        detail: None,
+        documentation: self.get_defs_doc(&env.defs),
+      });
+    }
+    match kind {
+      CompletionKind::Val => {
+        for (name, val_info) in env.val_env.iter() {
+          if name.as_str().starts_with('\'') || !seen.val.insert(name) {
+            continue;
+          }
+          let ty_scheme = val_info.ty_scheme.display(&self.syms_tys, config::DiagnosticLines::Many);
+          ac.push(CompletionItem {
+            label: name.as_str().to_owned(),
+            kind: sml_symbol_kind::get(&self.syms_tys.tys, val_info),
+            detail: Some(ty_scheme.to_string()),
+            documentation: self.get_defs_doc(&val_info.defs),
+          });
+        }
+      }
+      CompletionKind::Ty => {
+        for (name, ty_info) in env.ty_env.iter() {
+          if name.as_str().starts_with('\'') || !seen.ty.insert(name) {
+            continue;
+          }
+          let ty_scheme = ty_info.ty_scheme.display(&self.syms_tys, config::DiagnosticLines::Many);
+          ac.push(CompletionItem {
+            label: name.as_str().to_owned(),
+            kind: sml_namespace::SymbolKind::Type,
+            detail: Some(ty_scheme.to_string()),
+            documentation: self.get_defs_doc(&ty_info.defs),
+          });
+        }
+      }
+      CompletionKind::Str => {}
+    }
   }
 
   fn get_defs_doc(&self, defs: &def::Set) -> Option<String> {
@@ -636,14 +689,37 @@ pub struct CompletionItem {
   pub documentation: Option<String>,
 }
 
-fn get_env<'e>(mut env: &'e Env, path: &sml_syntax::ast::Path) -> Option<&'e Env> {
-  for part in path.name_star_eq_dots() {
-    if part.dot().is_none() {
-      break;
+#[derive(Debug, Clone, Copy)]
+enum CompletionKind {
+  Val,
+  Ty,
+  Str,
+}
+
+#[derive(Default)]
+struct SeenNames<'a> {
+  str: FxHashSet<&'a str_util::Name>,
+  ty: FxHashSet<&'a str_util::Name>,
+  val: FxHashSet<&'a str_util::Name>,
+}
+
+fn completion_kind(path: &sml_syntax::ast::Path) -> CompletionKind {
+  let Some(parent) = path.syntax().parent() else {
+    return CompletionKind::Val;
+  };
+  match parent.kind() {
+    SyntaxKind::ConTy
+    | SyntaxKind::OneArgConTy
+    | SyntaxKind::DatCopyDec
+    | SyntaxKind::WhereTypeSigExp => CompletionKind::Ty,
+    SyntaxKind::OpenDec | SyntaxKind::PathStrExp | SyntaxKind::WhereSigExp => CompletionKind::Str,
+    SyntaxKind::PathEq => {
+      if parent.parent().and_then(ast::SharingTail::cast).is_some_and(|st| st.type_kw().is_some()) {
+        CompletionKind::Ty
+      } else {
+        CompletionKind::Str
+      }
     }
-    let tok = part.name_star_eq()?.token;
-    let name = tok.text();
-    env = env.str_env.get(name)?;
+    _ => CompletionKind::Val,
   }
-  Some(env)
 }

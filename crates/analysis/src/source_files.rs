@@ -56,4 +56,19 @@ impl FileAndToken<'_> {
       }
     }
   }
+
+  pub(crate) fn get_scope(&self) -> Option<sml_statics::info::ScopeId> {
+    let mut node = self.token.parent()?;
+    loop {
+      let ptr = SyntaxNodePtr::new(&node);
+      if let Some(indices) = self.file.syntax.lower.ptrs.ast_to_hir_all(&ptr) {
+        for &idx in indices.iter().rev() {
+          if let Some(scope) = self.file.info.get_scope(idx) {
+            return Some(scope);
+          }
+        }
+      }
+      node = node.parent()?;
+    }
+  }
 }

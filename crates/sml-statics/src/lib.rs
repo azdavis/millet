@@ -49,7 +49,9 @@ pub fn get(
 ) -> Statics {
   elapsed::log("sml_statics::get", || {
     let mut st = st::St::new(mode, syms_tys);
+    let root_scope = st.cur_scope();
     st.info.bs = top_dec::get(&mut st, bs, arenas, root);
+    debug_assert_eq!(st.cur_scope(), root_scope);
     let errors = st.finish();
     Statics {
       info: st.info,

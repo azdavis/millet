@@ -29,6 +29,7 @@ pub(crate) fn get(
   pat: sml_hir::PatIdx,
 ) -> (Pat, Ty) {
   let Some(pat_) = pat else { return (Pat::zero(Con::Any, pat), Ty::NONE) };
+  st.record_scope(pat_);
   let ret = match get_(st, cfg, ars, cx, ve, pat_) {
     Some(x) => x,
     None => PatRet {
